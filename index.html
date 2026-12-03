@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="시계">
+<meta name="theme-color" content="#151311">
+<title>시계</title>
+<link rel="apple-touch-icon" href="icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gowun+Batang&display=swap">
+<style>
+  /* Day palette: charcoal dial with brass accents */
+  :root {
+    --bg: #151311;
+    --dial: #1C1A17;
+    --rim: #2E2A25;
+    --tick-major: #D8CDB5;
+    --tick-minor: #6F6657;
+    --hand: #EFE8D8;
+    --sec: #C99A55;
+    --cap: #C99A55;
+    --ampm: #C99A55;
+    --date: #BFB5A2;
+    /* Dial diameter: 90% of the shorter screen side (750 pt on iPad Pro 10.5) */
+    --D: min(90vw, 90vh);
+  }
+
+  /* Night palette (23:00 to 07:00): darker dial, dim amber hands, no second hand */
+  :root.night {
+    --bg: #080706;
+    --dial: #0D0C0B;
+    --rim: #1A1714;
+    --tick-major: #4A3A28;
+    --tick-minor: #2A221A;
+    --hand: #8A6034;
+    --sec: #8A6034;
+    --cap: #8A6034;
+    --ampm: #6A4C2C;
+    --date: #5E4A33;
+  }
+  .night #second { display: none; }
+
+  html, body {
+    margin: 0;
+    height: 100%;
+    overflow: hidden;
+    background: var(--bg);
+  }
+  body {
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .stage {
+    position: fixed;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .dial {
+    position: relative;
+    width: var(--D);
+    height: var(--D);
+  }
+  .dial svg {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    display: block;
+  }
+  .label {
+    position: absolute;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    white-space: nowrap;
+    line-height: 1;
+    font-family: 'Gowun Batang', serif;
+  }
+  /* Font sizes scale with the dial: 37 pt and 48 pt when the dial is 750 pt */
+  #ampm {
+    top: 65%;
+    font-size: calc(var(--D) * 0.0493);
+    letter-spacing: 0.2em;
+    padding-left: 0.2em;
+    color: var(--ampm);
+  }
+  #date {
+    top: 73%;
+    font-size: calc(var(--D) * 0.064);
+    letter-spacing: 0.04em;
+    padding-left: 0.04em;
+    color: var(--date);
+  }
+</style>
+</head>
+<body>
+<div class="stage">
+  <div class="dial">
+    <!-- Layer 1: dial face and ticks (drawn by the script below) -->
+    <svg id="face" viewBox="-500 -500 1000 1000" aria-hidden="true"></svg>
+    <!-- Layer 2: AM/PM and date labels -->
+    <div class="label" id="ampm"></div>
+    <div class="label" id="date"></div>
+    <!-- Layer 3: hands, drawn above the labels like a real watch -->
+    <svg viewBox="-500 -500 1000 1000" aria-hidden="true">
+      <line id="hour" x1="0" y1="40" x2="0" y2="-265" style="stroke:var(--hand);stroke-width:20;stroke-linecap:round"/>
+      <line id="minute" x1="0" y1="50" x2="0" y2="-405" style="stroke:var(--hand);stroke-width:12;stroke-linecap:round"/>
+      <line id="second" x1="0" y1="95" x2="0" y2="-435" style="stroke:var(--sec);stroke-width:4;stroke-linecap:round"/>
+      <circle r="20" style="fill:var(--cap)"/>
+      <circle r="7" style="fill:var(--dial)"/>
+    </svg>
+  </div>
+</div>
+<script>
+  const face = document.getElementById('face');
+  const hourHand = document.getElementById('hour');
+  const minuteHand = document.getElementById('minute');
+  const secondHand = document.getElementById('second');
+  const ampmLabel = document.getElementById('ampm');
+  const dateLabel = document.getElementById('date');
+
+  const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토'];
+  const NIGHT_START_HOUR = 23;  // night mode starts at 23:00
+  const NIGHT_END_HOUR = 7;     // and ends at 07:00
+
+  // Draw the static dial face once (dial units: radius 500).
+  let markup = '<circle r="490" style="fill:var(--dial);stroke:var(--rim);stroke-width:6"/>';
+  for (let i = 0; i < 60; i++) {
+    const angle = i * 6;
+    if (i === 0) {
+      // Double marker at 12 o'clock
+      markup += '<line x1="-15" y1="-468" x2="-15" y2="-392" style="stroke:var(--tick-major);stroke-width:12;stroke-linecap:round"/>';
+      markup += '<line x1="15" y1="-468" x2="15" y2="-392" style="stroke:var(--tick-major);stroke-width:12;stroke-linecap:round"/>';
+    } else if (i % 5 === 0) {
+      // Hour markers
+      markup += `<line x1="0" y1="-468" x2="0" y2="-400" transform="rotate(${angle})" style="stroke:var(--tick-major);stroke-width:12;stroke-linecap:round"/>`;
+    } else {
+      // Minute ticks
+      markup += `<line x1="0" y1="-468" x2="0" y2="-448" transform="rotate(${angle})" style="stroke:var(--tick-minor);stroke-width:4;stroke-linecap:round"/>`;
+    }
+  }
+  face.innerHTML = markup;
+
+  let timer = null;
+
+  // Move the hands, refresh the labels, and switch night mode. Runs once per second.
+  function update() {
+    const now = new Date();
+    const hours = now.getHours();
+    const seconds = now.getSeconds();
+    const minutes = now.getMinutes() + seconds / 60;
+    const hours12 = (hours % 12) + minutes / 60;
+
+    hourHand.setAttribute('transform', `rotate(${hours12 * 30})`);
+    minuteHand.setAttribute('transform', `rotate(${minutes * 6})`);
+    secondHand.setAttribute('transform', `rotate(${seconds * 6})`);
+
+    const ampm = hours < 12 ? '오전' : '오후';
+    const date = `${now.getMonth() + 1}월 ${now.getDate()}일 ${WEEKDAYS[now.getDay()]}요일`;
+    if (ampmLabel.textContent !== ampm) ampmLabel.textContent = ampm;
+    if (dateLabel.textContent !== date) dateLabel.textContent = date;
+
+    const isNight = hours >= NIGHT_START_HOUR || hours < NIGHT_END_HOUR;
+    document.documentElement.classList.toggle('night', isNight);
+
+    // Schedule the next update just after the next full second.
+    clearTimeout(timer);
+    timer = setTimeout(update, 1010 - now.getMilliseconds());
+  }
+
+  // Update immediately when the app comes back to the foreground.
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) update();
+  });
+
+  update();
+</script>
+</body>
+</html>
