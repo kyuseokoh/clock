@@ -120,6 +120,7 @@
   </div>
 </div>
 <script>
+  const dial = document.querySelector('.dial');
   const face = document.getElementById('face');
   const hourHand = document.getElementById('hour');
   const minuteHand = document.getElementById('minute');
@@ -130,6 +131,12 @@
   const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토'];
   const NIGHT_START_HOUR = 23;  // night mode starts at 23:00
   const NIGHT_END_HOUR = 7;     // and ends at 07:00
+
+  // Pixel shift against LCD image persistence: the whole dial drifts along a slow
+  // Lissajous path within +/- SHIFT_AMPLITUDE_PX, moving 1 px at a time.
+  const SHIFT_AMPLITUDE_PX = 6;   // maximum offset in each direction (CSS px = pt on iPad)
+  const SHIFT_PERIOD_X_MIN = 47;  // period of the horizontal drift (minutes)
+  const SHIFT_PERIOD_Y_MIN = 61;  // period of the vertical drift (minutes)
 
   // Draw the static dial face once (dial units: radius 500).
   let markup = '<circle r="490" style="fill:var(--dial);stroke:var(--rim);stroke-width:6"/>';
@@ -150,6 +157,7 @@
   face.innerHTML = markup;
 
   let timer = null;
+  let shiftKey = '';
 
   // Move the hands, refresh the labels, and switch night mode. Runs once per second.
   function update() {
@@ -170,6 +178,17 @@
 
     const isNight = hours >= NIGHT_START_HOUR || hours < NIGHT_END_HOUR;
     document.documentElement.classList.toggle('night', isNight);
+
+    // Pixel shift. The offset is computed from the clock time, so the path
+    // continues where it left off after the page is reloaded.
+    const tMin = now.getTime() / 60000;
+    const dx = Math.round(SHIFT_AMPLITUDE_PX * Math.sin(2 * Math.PI * tMin / SHIFT_PERIOD_X_MIN));
+    const dy = Math.round(SHIFT_AMPLITUDE_PX * Math.sin(2 * Math.PI * tMin / SHIFT_PERIOD_Y_MIN));
+    const key = `${dx},${dy}`;
+    if (key !== shiftKey) {
+      dial.style.transform = `translate(${dx}px, ${dy}px)`;
+      shiftKey = key;
+    }
 
     // Schedule the next update just after the next full second.
     clearTimeout(timer);
